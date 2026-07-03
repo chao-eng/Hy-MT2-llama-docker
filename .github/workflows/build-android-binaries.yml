@@ -1,16 +1,16 @@
-name: Build llama-server Android Binaries
+name: Build llama.cpp Android Shared Libraries
 
 on:
   workflow_dispatch:
     inputs:
       pr_num:
-        description: 'llama.cpp Pull Request Number to build (e.g. 22836 for 1.25bit, 19357 for 2bit)'
+        description: 'llama.cpp Pull Request Number to build (e.g. 22836 for 1.25bit)'
         required: true
         default: '22836'
 
 jobs:
-  build-android-arm64:
-    name: Build Android arm64-v8a Binary
+  build-android-so:
+    name: Build Android arm64-v8a .so Libraries
     runs-on: ubuntu-latest
     steps:
       - name: Clone llama.cpp
@@ -21,42 +21,44 @@ jobs:
           git checkout -b build-branch FETCH_HEAD
           git submodule update --init --recursive
 
-      - name: Configure CMake
+      - name: Configure CMake for Shared Libraries
         run: |
           cd llama-src
           cmake -B build \
             -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-28 \
-            -DLLAMA_SERVER=ON \
+            -DBUILD_SHARED_LIBS=ON \
+            -DLLAMA_SERVER=OFF \
             -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_OPENSSL=OFF \
-            -DBUILD_SHARED_LIBS=OFF \
             -DGGML_OPENMP=OFF \
-            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
             -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
             -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build llama-server
+      - name: Build Libraries (ggml & llama)
         run: |
           cd llama-src
-          cmake --build build --config Release --target llama-server --parallel 4
+          cmake --build build --config Release --target ggml llama --parallel 4
 
-      - name: Strip Binary
+      - name: Strip Shared Libraries
         run: |
-          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all llama-src/build/bin/llama-server
+          # 提取 NDK 中的 llvm-strip 工具
+          STRIP_TOOL=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
+          # 针对编译出的 .so 文件进行体积裁剪
+          find llama-src/build/src/ -name "*.so" -exec $STRIP_TOOL --strip-unneeded {} \;
 
-      - name: List Build Outputs
+      - name: Create Artifact Directory
         run: |
-          find llama-src/build/bin -type f -exec ls -lh {} \;
+          mkdir -p output-libs
+          # 收集编译出来的 .so 文件（主要在 build/src/ 及其子目录下）
+          find llama-src/build/src/ -name "*.so" -exec cp {} output-libs/ \;
+          echo "==== 最终编译出的 .so 产物清单 ===="
+          ls -lh output-libs/
 
-      - name: Rename Binary
-        run: |
-          mv llama-src/build/bin/llama-server llama-src/build/bin/llama-server-aarch64-linux-android
-
-      - name: Upload Android Binary
+      - name: Upload Android .so Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: llama-server-aarch64-linux-android-pr-${{ github.event.inputs.pr_num }}
-          path: llama-src/build/bin/llama-server-aarch64-linux-android
+          name: llama-android-so-libs-pr-${{ github.event.inputs.pr_num }}
+          path: output-libs/
