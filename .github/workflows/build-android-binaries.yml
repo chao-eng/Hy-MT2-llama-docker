@@ -42,19 +42,24 @@ jobs:
           cd llama-src
           cmake --build build --config Release --target ggml llama --parallel 4
 
-      - name: Strip Shared Libraries
-        run: |
-          # 提取 NDK 中的 llvm-strip 工具
-          STRIP_TOOL=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
-          # 针对编译出的 .so 文件进行体积裁剪
-          find llama-src/build/src/ -name "*.so" -exec $STRIP_TOOL --strip-unneeded {} \;
-
-      - name: Create Artifact Directory
+      - name: Create Artifact Directory and Collect .so
         run: |
           mkdir -p output-libs
-          # 收集编译出来的 .so 文件（主要在 build/src/ 及其子目录下）
-          find llama-src/build/src/ -name "*.so" -exec cp {} output-libs/ \;
-          echo "==== 最终编译出的 .so 产物清单 ===="
+          
+          # 💡 核心修正：从整个 build 目录中寻找生成的 .so 文件，并拷贝到 output-libs 中
+          find llama-src/build/ -name "*.so" -type f -exec cp {} output-libs/ \;
+          
+          echo "==== 收集到的原始 .so 产物 ===="
+          ls -lh output-libs/
+
+      - name: Strip Shared Libraries
+        run: |
+          STRIP_TOOL=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
+          
+          # 💡 针对 output-libs 目录下的动态库进行符号表裁剪，优化体积并确保安全
+          find output-libs/ -name "*.so" -exec $STRIP_TOOL --strip-unneeded {} \;
+          
+          echo "==== 裁剪（Strip）后的最终 .so 产物清单 ===="
           ls -lh output-libs/
 
       - name: Upload Android .so Artifacts
