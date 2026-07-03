@@ -53,10 +53,10 @@ jobs:
 
       - name: Rename Binary
         run: |
-          mv llama-src/build/bin/llama-server llama-src/build/bin/llama-server-android-arm64-pr${{ github.event.inputs.pr_num }}
+          mv llama-src/build/bin/llama-server llama-src/build/bin/llama-server-aarch64-linux-android
 
       - name: Upload Android Binary
         uses: actions/upload-artifact@v4
         with:
-          name: llama-server-android-arm64-pr-${{ github.event.inputs.pr_num }}
-          path: llama-src/build/bin/llama-server-android-arm64-pr${{ github.event.inputs.pr_num }}
+          name: llama-server-aarch64-linux-android-pr-${{ github.event.inputs.pr_num }}
+          path: llama-src/build/bin/llama-server-aarch64-linux-android
