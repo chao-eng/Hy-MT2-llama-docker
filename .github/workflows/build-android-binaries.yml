@@ -43,6 +43,10 @@ jobs:
           cd llama-src
           cmake --build build --config Release --target llama-server --parallel 4
 
+      - name: Strip Binary
+        run: |
+          $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all llama-src/build/bin/llama-server
+
       - name: List Build Outputs
         run: |
           find llama-src/build/bin -type f -exec ls -lh {} \;
