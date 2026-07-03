@@ -1,0 +1,56 @@
+name: Build llama-server Android Binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_num:
+        description: 'llama.cpp Pull Request Number to build (e.g. 22836 for 1.25bit, 19357 for 2bit)'
+        required: true
+        default: '22836'
+
+jobs:
+  build-android-arm64:
+    name: Build Android arm64-v8a Binary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone llama.cpp
+        run: |
+          git clone https://github.com/ggml-org/llama.cpp.git llama-src
+          cd llama-src
+          git fetch origin pull/${{ github.event.inputs.pr_num }}/head
+          git checkout -b build-branch FETCH_HEAD
+          git submodule update --init --recursive
+
+      - name: Configure CMake
+        run: |
+          cd llama-src
+          cmake -B build \
+            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DLLAMA_SERVER=ON \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_OPENMP=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build llama-server
+        run: |
+          cd llama-src
+          cmake --build build --config Release --target llama-server --parallel 4
+
+      - name: List Build Outputs
+        run: |
+          find llama-src/build/bin -type f -exec ls -lh {} \;
+
+      - name: Rename Binary
+        run: |
+          mv llama-src/build/bin/llama-server llama-src/build/bin/llama-server-android-arm64-pr${{ github.event.inputs.pr_num }}
+
+      - name: Upload Android Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-server-android-arm64-pr-${{ github.event.inputs.pr_num }}
+          path: llama-src/build/bin/llama-server-android-arm64-pr${{ github.event.inputs.pr_num }}
