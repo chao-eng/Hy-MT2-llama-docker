@@ -1,0 +1,107 @@
+name: Build llama.cpp Desktop Dependencies
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_num:
+        description: 'llama.cpp Pull Request Number to build (e.g. 22836 for 1.25bit, 19357 for 2bit)'
+        required: true
+        default: '22836'
+
+jobs:
+  build-windows-dll:
+    name: Build Windows x64 .dll Dependencies
+    runs-on: windows-latest
+    steps:
+      - name: Clone llama.cpp
+        run: |
+          git clone https://github.com/ggml-org/llama.cpp.git llama-src
+          cd llama-src
+          git fetch origin pull/${{ github.event.inputs.pr_num }}/head
+          git checkout -b build-branch FETCH_HEAD
+          git submodule update --init --recursive
+
+      - name: Configure CMake for Shared Libraries
+        run: |
+          cd llama-src
+          cmake -B build `
+            -DLLAMA_SERVER=OFF `
+            -DLLAMA_BUILD_EXAMPLES=OFF `
+            -DLLAMA_BUILD_TESTS=OFF `
+            -DLLAMA_OPENSSL=OFF `
+            -DBUILD_SHARED_LIBS=ON `
+            -DGGML_OPENMP=ON `
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Shared Libraries
+        run: |
+          cd llama-src
+          cmake --build build --config Release --target llama --parallel 4
+
+      - name: Collect .dll Dependencies
+        run: |
+          New-Item -ItemType Directory -Force output-libs | Out-Null
+          Get-ChildItem -Path llama-src/build -Filter *.dll -Recurse | Copy-Item -Destination output-libs -Force
+
+          $dlls = Get-ChildItem -Path output-libs -Filter *.dll
+          if ($dlls.Count -eq 0) {
+            Write-Error "No .dll files were collected."
+          }
+
+          Write-Host "Collected Windows .dll dependencies:"
+          $dlls | Select-Object FullName, Length
+
+      - name: Upload Windows .dll Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-windows-dll-libs-pr-${{ github.event.inputs.pr_num }}
+          path: output-libs/
+
+  build-macos-static:
+    name: Build macOS ARM64 .a Dependencies
+    runs-on: macos-latest
+    steps:
+      - name: Clone llama.cpp
+        run: |
+          git clone https://github.com/ggml-org/llama.cpp.git llama-src
+          cd llama-src
+          git fetch origin pull/${{ github.event.inputs.pr_num }}/head
+          git checkout -b build-branch FETCH_HEAD
+          git submodule update --init --recursive
+
+      - name: Configure CMake for Static Libraries
+        run: |
+          cd llama-src
+          cmake -B build \
+            -DLLAMA_SERVER=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_METAL=ON \
+            -DCMAKE_OSX_ARCHITECTURES="arm64" \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Static Libraries
+        run: |
+          cd llama-src
+          cmake --build build --config Release --target llama --parallel 4
+
+      - name: Collect .a Dependencies
+        run: |
+          mkdir -p output-libs
+          find llama-src/build -name "*.a" -type f -exec cp {} output-libs/ \;
+
+          if ! find output-libs -name "*.a" -type f | grep -q .; then
+            echo "No .a files were collected." >&2
+            exit 1
+          fi
+
+          echo "Collected macOS .a dependencies:"
+          find output-libs -name "*.a" -type f -exec ls -lh {} \;
+
+      - name: Upload macOS .a Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-macos-arm64-static-libs-pr-${{ github.event.inputs.pr_num }}
+          path: output-libs/
