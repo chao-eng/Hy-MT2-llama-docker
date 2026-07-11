@@ -31,8 +31,8 @@ jobs:
             -DLLAMA_OPENSSL=OFF `
             -DBUILD_SHARED_LIBS=ON `
             -DGGML_OPENMP=ON `
-            -DGGML_BACKEND_DL=ON `
-            -DGGML_CPU_ALL_VARIANTS=ON `
+            -DGGML_AVX2=ON `
+            -DGGML_FMA=ON `
             -DCMAKE_BUILD_TYPE=Release
 
       - name: Build Shared Libraries
